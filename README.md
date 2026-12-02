@@ -1,53 +1,79 @@
-# Kredi Takip: Şirket İçi API Kredi Takip Sistemi
+# Kredi Takip — Internal API Credit Tracking System
 
-Farklı departman ve ekiplerin kullandığı harici veya dahili API servislerinin
-tüketimini merkezi bir bütçe ve kota üzerinden yöneten masaüstü uygulaması.
-Her ekibe tanımlanan kredi limiti sayesinde hangi servisin ne kadar çağrıldığı,
-bütçenin nerede yoğunlaştığı ve limit aşımına ne kadar kaldığı anlık izlenir.
+A PySide6 & Microsoft SQL Server desktop application for tracking, governing, and simulating internal and external API credit consumption across company departments and teams.
 
-*BLM3001 Veritabanı Yönetim Sistemleri dersi projesi.* Python, PySide6 ve Microsoft SQL Server ile geliştirildi.
+![Overview Screen](docs/images/01_overview.png)
 
-![Genel bakış](docs/images/genel-bakis.png)
+## Key Features
 
-## Hızlı başlangıç
+- **Organization & Budget Quotas**: Department → Team → User hierarchy with per-team active budget periods (`TeamBudgets`), configurable `CreditLimit` and `WarnPercent`, and automatic historical period archiving via `dbo.sp_ResetTeamBudget`.
+- **API Catalog & Access Control**: Manage internal/external `ApiProviders`, unit-priced `ApiServices` (per request, 1K tokens, page, message), and many-to-many `TeamServiceAccess` permissions.
+- **Quota Enforcement & Audit Trail**: Requests exceeding remaining team credits are rejected (`Outcome = 'rejected'`) and logged; failed API calls (`Outcome = 'error'`) are never billed.
+- **Real-Time Alerts**: Threshold warnings and limit alerts stored in `Notifications`, surfaced via in-app toast cards, unread navigation badges, and native Windows system tray notifications (`QSystemTrayIcon`).
+- **Live Traffic Simulator (`SimulatorPage`)**: Poisson-based virtual user generator with 4 traffic personas (`steady`, `bursty`, `heavy`, `wave`), configurable tick speed, optional auto-reset timer, and live usage feed.
+- **Modern Desktop UI**: 7 dedicated pages (Overview, Teams, Services, Usage, Notifications, Simulator, Settings) with Light/Dark theme switching.
 
-```powershell
-winget install Microsoft.SQLServer.2022.Developer   # ücretsiz SQL Server
-winget install Microsoft.msodbcsql.18               # ODBC sürücüsü
+## Tech Stack
+
+- **Language & GUI**: Python 3, PySide6 (`>=6.7`)
+- **Database**: Microsoft SQL Server (`ApiKrediTakip` database, auto-migrated idempotent schema with 10 tables, `dbo.vw_TeamBudgetStatus`, and `dbo.sp_ResetTeamBudget`) via `pyodbc`
+- **Testing**: `pytest` (unit, DB layer, SQL Server integration, simulator, and UI smoke tests)
+
+## Project Structure
+
+```text
+SaaS/
+├── main.py               # Entry point (core.app.run)
+├── config.example.ini    # Sample DB, simulation, and UI configuration
+├── requirements.txt
+├── core/
+│   ├── db/               # Connection, auto-migration, repository, schema.sql
+│   ├── services/         # Credit enforcement, event bus, demo seed
+│   ├── connectors/       # Simulated API & Poisson virtual-user traffic generator
+│   └── ui/               # Main window, dialogs, theme, 7 pages, custom widgets
+├── docs/                 # Detailed Turkish documentation & UI screenshots
+└── tests/                # Pytest test suite
+```
+
+## Getting Started
+
+### Prerequisites
+
+- Python 3.10+
+- Microsoft SQL Server (Developer, Express, or Docker)
+- **ODBC Driver 18 for SQL Server**
+
+### Installation & Run
+
+```bash
+git clone https://github.com/CoskunKaan1/SaaS.git
+cd SaaS
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 python main.py
 ```
 
-Veritabanı, tablolar ve örnek veri ilk açılışta otomatik oluşturulur. Ayrıntılar
-için [docs/kurulum.md](docs/kurulum.md) dosyasına bakın.
+On first launch, the application automatically creates the `ApiKrediTakip` database, applies `core/db/schema.sql`, and seeds demo data. If SQL Server is unreachable, a connection dialog is displayed.
 
-## Özellikler
+### Environment Variable Overrides
 
-* Departman → ekip → kullanıcı hiyerarşisi. Ekip başına dönemlik kredi limiti ve uyarı eşiği.
-* Harici ve dahili API servisleri. Birim bazlı fiyatlandırma: istek, 1K token, sayfa, mesaj.
-* Ekip–servis erişim izinleri.
-* Limit dolunca çağrılar reddedilir ve kayda geçer. Hatalı çağrılar ücretlendirilmez.
-* Eşik ve limit bildirimleri: uygulama içi kart, okunmamış rozeti, Windows bildirimi.
-* Dönem sıfırlama: elle, ekip bazında veya belirli aralıklarla otomatik. Geçmiş korunur.
-* **Test paneli:** Sanal kullanıcı oluşturma veya var olan kullanıcıyı ID ile
-  dahil etme. Dört davranış tipi, hız çarpanı, canlı akış.
-* Açık ve koyu tema.
+You can override `config.ini` database settings using environment variables:
 
-## Proje yapısı
+`KREDI_DB_SERVER`, `KREDI_DB_NAME`, `KREDI_DB_DRIVER`, `KREDI_DB_USER`, `KREDI_DB_PASSWORD`
 
-| Klasör | İçerik |
-|---|---|
-| `main.py` | Giriş noktası |
-| `core/` | Uygulama: `db/` (SQL Server), `services/` (iş kuralları), `connectors/` (API bağlayıcıları, `testusers/`), `ui/` (arayüz) |
-| `tests/` | pytest testleri |
-| `docs/` | [Dokümantasyon](docs/README.md) |
+### Running Tests
 
-## Testler
-
-```powershell
+```bash
 python -m pytest
 ```
 
-SQL Server gerektiren entegrasyon testleri, sunucu yoksa otomatik atlanır. Bkz. [docs/test.md](docs/test.md).
+## Documentation (Turkish)
+
+Detailed guides are available in the [`docs/`](docs/README.md) directory:
+
+- [Kurulum (Installation)](docs/kurulum.md)
+- [Kullanım (User Guide)](docs/kullanim.md)
+- [Mimari (Architecture)](docs/mimari.md)
+- [Veritabanı (Database Schema)](docs/veritabani.md)
+- [Test Rehberi (Testing Guide)](docs/test.md)
