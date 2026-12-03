@@ -2,7 +2,7 @@
 
 A PySide6 & Microsoft SQL Server desktop application for tracking, governing, and simulating internal and external API credit consumption across company departments and teams.
 
-![Overview Screen](docs/images/01_overview.png)
+![Overview Screen](docs/images/genel-bakis.png)
 
 ## Key Features
 
