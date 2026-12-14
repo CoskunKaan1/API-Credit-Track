@@ -78,6 +78,8 @@ class RowsModel(QAbstractTableModel):
 class DataTable(QTableView):
     """Seçimi yenilemeler arasında koruyan, sade görünümlü tablo."""
 
+    STRETCH_MIN = 150  # dar pencerede esnek sütunun küçülebileceği en az genişlik
+
     def __init__(self, columns: Sequence[Column], key: Callable[[Any], Any] | None = None):
         super().__init__()
         self.model_ = RowsModel(columns, key)
@@ -104,6 +106,28 @@ class DataTable(QTableView):
             else:
                 header.setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
 
+    def _fit_stretch(self) -> None:
+        # Qt, diğer sütunlar görünüme sığmadığında esnek (Stretch) sütunu küçültmez;
+        # geniş pencerede kalan eski genişliğiyle diğer sütunları ekran dışına iter.
+        # Yer daraldığında esnek sütun sabit genişliğe alınır, açılınca geri esnetilir.
+        header = self.horizontalHeader()
+        stretch = [i for i, col in enumerate(self.model_.columns) if col.stretch]
+        if not stretch:
+            return
+        others = sum(header.sectionSize(i) for i in range(header.count())
+                     if i not in stretch and not header.isSectionHidden(i))
+        tight = self.viewport().width() - others < self.STRETCH_MIN * len(stretch)
+        mode = QHeaderView.ResizeMode.Interactive if tight else QHeaderView.ResizeMode.Stretch
+        for i in stretch:
+            if header.sectionResizeMode(i) != mode:
+                header.setSectionResizeMode(i, mode)
+            if tight and header.sectionSize(i) != self.STRETCH_MIN:
+                header.resizeSection(i, self.STRETCH_MIN)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit_stretch()
+
     def set_rows(self, rows: Sequence[Any]) -> None:
         selected = self.selected()
         key = self.model_.key(selected) if selected is not None else None
@@ -115,6 +139,7 @@ class DataTable(QTableView):
                     self.selectRow(i)
                     break
         self.verticalScrollBar().setValue(scroll)
+        self._fit_stretch()
 
     def selected(self) -> Any | None:
         indexes = self.selectionModel().selectedRows() if self.selectionModel() else []

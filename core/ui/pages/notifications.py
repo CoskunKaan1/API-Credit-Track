@@ -31,7 +31,8 @@ class _Item(QFrame):
         texts.addWidget(title)
         texts.addWidget(label(n.body, "Faint", wrap=True))
         lay.addLayout(texts, 1)
-        when = label(f"{fmt.ago(n.created_at)}\n{fmt.when(n.created_at)}", "Faint")
+        # Üst satır göreli süre (bir günden eskiyse tarih), alt satır saat.
+        when = label(f"{fmt.ago(n.created_at)}\n{fmt.clock(n.created_at, seconds=False)}", "Faint")
         when.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
         lay.addWidget(when)
 

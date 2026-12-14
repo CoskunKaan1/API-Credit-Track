@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Callable, Iterable
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -131,6 +132,24 @@ class Segmented(QFrame):
             if value == current or (current is None and i == 0):
                 btn.setChecked(True)
         self.group.idClicked.connect(lambda i: self.changed.emit(self._values[i]))
+
+    def _fit_buttons(self) -> None:
+        # Seçili düğmenin yazısı kalınlaşır (QSS font-weight: 600) ama Qt boyutu
+        # normal yazıya göre hesaplar; kalın yazının sığması için genişlik ayrılır.
+        for btn in self.group.buttons():
+            bold = QFont(btn.font())
+            bold.setWeight(QFont.Weight.DemiBold)
+            need = QFontMetrics(bold).horizontalAdvance(btn.text()) + 2 * 12 + 6
+            btn.setMinimumWidth(max(need, btn.sizeHint().width()))
+
+    def showEvent(self, event) -> None:
+        self._fit_buttons()
+        super().showEvent(event)
+
+    def changeEvent(self, event) -> None:
+        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange):
+            self._fit_buttons()
+        super().changeEvent(event)
 
     def value(self) -> object:
         return self._values[self.group.checkedId()]

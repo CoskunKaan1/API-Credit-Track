@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QCheckBox,
@@ -101,13 +101,18 @@ class SimulatorPage(Page):
         right.addWidget(self._build_agents_card())
         right.addWidget(self._build_log_card(), 1)
 
-        left_host = QWidget()
-        left_host.setLayout(left)
-        left_host.setFixedWidth(360)
-        grid.addWidget(left_host, 0, 0, Qt.AlignmentFlag.AlignTop)
-        grid.addLayout(right, 0, 1)
-        grid.setColumnStretch(1, 1)
+        self._grid = grid
+        self._left = QWidget()
+        self._left.setLayout(left)
+        self._right = QWidget()
+        self._right.setLayout(right)
+        left.setContentsMargins(0, 0, 0, 0)
+        right.setContentsMargins(0, 0, 0, 0)
+        self._stacked: bool | None = None
+        self._arrange(stacked=False)
         scroll.setWidget(inner)
+        self._scroll = scroll
+        scroll.viewport().installEventFilter(self)
         self.content.addWidget(scroll)
         self._update_engine_state()
         self._lookup(self.a_id.value())
@@ -153,6 +158,35 @@ class SimulatorPage(Page):
         card.body.addWidget(button("Simülasyona dahil et", None, self.attach_user))
         return card
 
+    # Dar pencerede iki sütun yan yana sığmaz; form kartları sağ sütunun üstüne alınır.
+    STACK_BELOW = 1000
+
+    def _arrange(self, stacked: bool) -> None:
+        if stacked == self._stacked:
+            return
+        self._stacked = stacked
+        grid = self._grid
+        grid.removeWidget(self._left)
+        grid.removeWidget(self._right)
+        if stacked:
+            self._left.setMinimumWidth(0)
+            self._left.setMaximumWidth(16777215)
+            grid.addWidget(self._left, 0, 0)
+            grid.addWidget(self._right, 1, 0)
+            grid.setColumnStretch(0, 1)
+            grid.setColumnStretch(1, 0)
+        else:
+            self._left.setFixedWidth(360)
+            grid.addWidget(self._left, 0, 0, Qt.AlignmentFlag.AlignTop)
+            grid.addWidget(self._right, 0, 1)
+            grid.setColumnStretch(0, 0)
+            grid.setColumnStretch(1, 1)
+
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self._scroll.viewport() and event.type() == QEvent.Type.Resize:
+            self._arrange(event.size().width() < self.STACK_BELOW)
+        return super().eventFilter(obj, event)
+
     def _build_engine_card(self) -> Card:
         card = Card("Simülasyon motoru")
         self.speed = Segmented([("1×", 1.0), ("2×", 2.0), ("5×", 5.0), ("10×", 10.0)], self.ctx.engine.speed)
@@ -166,12 +200,19 @@ class SimulatorPage(Page):
         self.reset_combo.currentIndexChanged.connect(
             lambda _: self.ctx.engine.set_auto_reset(self.reset_combo.currentData()))
         self.next_reset = label("", "Muted")
-        self.stats = label("", "Faint")
-        card.body.addLayout(hbox(_field("Hız çarpanı", self.speed), 16,
-                                 _field("Otomatik kredi sıfırlama", self.reset_combo), 16,
-                                 _field("Sonraki sıfırlama", self.next_reset), None))
-        card.body.addLayout(hbox(self.stats, None,
-                                 button("Tüm kredileri şimdi sıfırla", "danger", self.reset_all)))
+        self.stats = label("", "Faint", wrap=True)
+        # Alanlar farklı yükseklikte olduğundan başlıkları aynı hizada tutmak için üste yaslanır.
+        self.next_reset.setMinimumHeight(34)
+        self.next_reset.setAlignment(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
+        fields = [_field("Hız çarpanı", self.speed), _field("Otomatik kredi sıfırlama", self.reset_combo),
+                  _field("Sonraki sıfırlama", self.next_reset)]
+        row = hbox(fields[0], 16, fields[1], 16, fields[2], None)
+        for f in fields:
+            row.setAlignment(f, Qt.AlignmentFlag.AlignTop)
+        card.body.addLayout(row)
+        stats_row = hbox(self.stats, button("Tüm kredileri şimdi sıfırla", "danger", self.reset_all), spacing=16)
+        stats_row.setStretch(0, 1)  # özet satırı kalan genişliği alır, yalnız yer kalmazsa alta kayar
+        card.body.addLayout(stats_row)
         return card
 
     def _build_agents_card(self) -> Card:
